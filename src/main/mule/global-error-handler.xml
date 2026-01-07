@@ -1,0 +1,366 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER                           -->
+	<!-- Centralized error handling for all flows       -->
+	<!-- ============================================== -->
+	<error-handler name="global-error-handler" doc:name="Global Error Handler">
+
+		<!-- ============================================== -->
+		<!-- APIKIT ERRORS                                  -->
+		<!-- ============================================== -->
+		<on-error-propagate type="APIKIT:BAD_REQUEST" doc:name="Bad Request">
+			<ee:transform doc:name="Transform Bad Request Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-400",
+	message: "Bad Request - Invalid input parameters",
+	details: {
+		description: error.description default "The request could not be understood by the server"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APIKIT:NOT_FOUND" doc:name="Not Found">
+			<ee:transform doc:name="Transform Not Found Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-404",
+	message: "Resource not found",
+	details: {
+		description: error.description default "The requested resource could not be found"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[404]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED" doc:name="Method Not Allowed">
+			<ee:transform doc:name="Transform Method Not Allowed Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-405",
+	message: "Method not allowed",
+	details: {
+		description: error.description default "The HTTP method is not allowed for this resource"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[405]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APIKIT:NOT_ACCEPTABLE" doc:name="Not Acceptable">
+			<ee:transform doc:name="Transform Not Acceptable Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-406",
+	message: "Not acceptable",
+	details: {
+		description: error.description default "The requested media type is not supported"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[406]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE" doc:name="Unsupported Media Type">
+			<ee:transform doc:name="Transform Unsupported Media Type Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-415",
+	message: "Unsupported media type",
+	details: {
+		description: error.description default "The content type is not supported"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[415]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APIKIT:NOT_IMPLEMENTED" doc:name="Not Implemented">
+			<ee:transform doc:name="Transform Not Implemented Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-501",
+	message: "Not implemented",
+	details: {
+		description: error.description default "The requested operation is not implemented"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[501]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<!-- ============================================== -->
+		<!-- SALESFORCE ERRORS                              -->
+		<!-- ============================================== -->
+		<on-error-propagate type="SALESFORCE:CONNECTIVITY" doc:name="Salesforce Connectivity Error">
+			<ee:transform doc:name="Transform Salesforce Connectivity Error">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-503",
+	message: "Salesforce service unavailable",
+	details: {
+		description: "Unable to connect to Salesforce. Please try again later."
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[503]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="SALESFORCE:INVALID_SESSION" doc:name="Salesforce Invalid Session">
+			<ee:transform doc:name="Transform Salesforce Session Error">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-401",
+	message: "Salesforce authentication failed",
+	details: {
+		description: "The Salesforce session is invalid or has expired."
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[401]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="SALESFORCE:INVALID_INPUT" doc:name="Salesforce Invalid Input">
+			<ee:transform doc:name="Transform Salesforce Invalid Input Error">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-400",
+	message: "Invalid Salesforce input",
+	details: {
+		description: error.description default "The input data is invalid for Salesforce operation"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<!-- ============================================== -->
+		<!-- DUPLICATE MESSAGE (IDEMPOTENCY)                -->
+		<!-- ============================================== -->
+		<on-error-propagate type="MULE:DUPLICATE_MESSAGE" doc:name="Duplicate Message">
+			<ee:transform doc:name="Transform Duplicate Message Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-409",
+	message: "Duplicate request detected",
+	details: {
+		description: "This request has already been processed. Duplicate requests are not allowed."
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[409]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<!-- ============================================== -->
+		<!-- TIMEOUT ERRORS                                 -->
+		<!-- ============================================== -->
+		<on-error-propagate type="HTTP:TIMEOUT, MULE:TIMEOUT" doc:name="Timeout Error">
+			<ee:transform doc:name="Transform Timeout Error">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-504",
+	message: "Request timeout",
+	details: {
+		description: "The request timed out while waiting for a response from the backend service."
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[504]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<!-- ============================================== -->
+		<!-- CUSTOM APPLICATION ERRORS                      -->
+		<!-- ============================================== -->
+		<on-error-propagate type="APP:NOT_FOUND" doc:name="Application Not Found">
+			<ee:transform doc:name="Transform App Not Found Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-404",
+	message: error.description default "Resource not found",
+	details: {
+		description: "The requested resource was not found in Salesforce"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[404]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<on-error-propagate type="APP:VALIDATION" doc:name="Application Validation Error">
+			<ee:transform doc:name="Transform Validation Error Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-400",
+	message: error.description default "Validation failed",
+	details: {
+		description: "The request failed validation"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+		<!-- ============================================== -->
+		<!-- CATCH-ALL ERROR HANDLER                        -->
+		<!-- ============================================== -->
+		<on-error-propagate type="ANY" doc:name="Any Error">
+			<ee:transform doc:name="Transform Generic Error Response">
+				<ee:message>
+					<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+	correlationId: vars.correlationId default correlationId,
+	errorCode: "CRM-500",
+	message: "Internal server error",
+	details: {
+		description: "An unexpected error occurred while processing the request"
+	}
+}]]></ee:set-payload>
+				</ee:message>
+				<ee:variables>
+					<ee:set-variable variableName="httpStatus"><![CDATA[500]]></ee:set-variable>
+				</ee:variables>
+			</ee:transform>
+			<flow-ref doc:name="Log Error" name="log-error-subflow" />
+		</on-error-propagate>
+
+	</error-handler>
+
+	<!-- ============================================== -->
+	<!-- ERROR LOGGING SUBFLOW                          -->
+	<!-- ============================================== -->
+	<sub-flow name="log-error-subflow" doc:name="Log Error Subflow">
+		<logger level="ERROR" doc:name="Log Error Details" 
+			message="#['[' ++ (vars.correlationId default correlationId) ++ '] ERROR: ' ++ (error.errorType.identifier default 'UNKNOWN') ++ ' - ' ++ (error.description default 'No description')]" />
+	</sub-flow>
+
+</mule>

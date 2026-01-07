@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="contacts-test.xml" />
+
+	<!-- ============================================== -->
+	<!-- GET CONTACT BY ID - SUCCESS                    -->
+	<!-- ============================================== -->
+	<munit:test name="get-contact-by-id-success-test" doc:name="Get Contact By ID - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { contactId: '003xx000004GHIJKL' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-contact-123' },
+					method: 'GET',
+					requestPath: '/api/v1/contacts/003xx000004GHIJKL'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-contact-123" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '003xx000004GHIJKL',
+						FirstName: 'John',
+						LastName: 'Doe',
+						Name: 'John Doe',
+						Email: 'john.doe@example.com',
+						Phone: '+1-555-1234',
+						MobilePhone: '+1-555-5678',
+						AccountId: '001xx000003ABCDEF',
+						Title: 'Senior Manager',
+						Department: 'Sales',
+						MailingStreet: '456 Oak Ave',
+						MailingCity: 'Los Angeles',
+						MailingState: 'CA',
+						MailingPostalCode: '90001',
+						MailingCountry: 'USA',
+						CreatedDate: '2024-03-10T09:00:00.000Z',
+						LastModifiedDate: '2024-06-25T16:30:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="get-contact-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.contactId]" is="#[MunitTools::equalTo('003xx000004GHIJKL')]" message="Contact ID should match" />
+			<munit-tools:assert-that expression="#[payload.firstName]" is="#[MunitTools::equalTo('John')]" message="First name should match" />
+			<munit-tools:assert-that expression="#[payload.lastName]" is="#[MunitTools::equalTo('Doe')]" message="Last name should match" />
+			<munit-tools:assert-that expression="#[payload.email]" is="#[MunitTools::equalTo('john.doe@example.com')]" message="Email should match" />
+			<munit-tools:assert-that expression="#[payload.accountId]" is="#[MunitTools::equalTo('001xx000003ABCDEF')]" message="Account ID should match" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GET CONTACT BY ID - NOT FOUND                  -->
+	<!-- ============================================== -->
+	<munit:test name="get-contact-by-id-not-found-test" doc:name="Get Contact By ID - Not Found" expectedErrorType="APP:NOT_FOUND">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { contactId: '003xx000004NOTFOUND' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-contact-notfound' },
+					method: 'GET',
+					requestPath: '/api/v1/contacts/003xx000004NOTFOUND'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-contact-notfound" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Empty Result -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="get-contact-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH CONTACTS - SUCCESS                      -->
+	<!-- ============================================== -->
+	<munit:test name="search-contacts-by-email-success-test" doc:name="Search Contacts By Email - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: { email: 'john.doe@example.com' },
+					headers: { 'x-correlation-id': 'test-search-contact' },
+					method: 'GET',
+					requestPath: '/api/v1/contacts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-search-contact" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '003xx000004GHIJKL',
+						FirstName: 'John',
+						LastName: 'Doe',
+						Name: 'John Doe',
+						Email: 'john.doe@example.com',
+						Phone: '+1-555-1234',
+						AccountId: '001xx000003ABCDEF',
+						CreatedDate: '2024-03-10T09:00:00.000Z',
+						LastModifiedDate: '2024-06-25T16:30:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-contacts-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[sizeOf(payload)]" is="#[MunitTools::equalTo(1)]" message="Should return 1 contact" />
+			<munit-tools:assert-that expression="#[payload[0].email]" is="#[MunitTools::equalTo('john.doe@example.com')]" message="Email should match" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH CONTACTS BY ACCOUNT ID - SUCCESS        -->
+	<!-- ============================================== -->
+	<munit:test name="search-contacts-by-account-id-success-test" doc:name="Search Contacts By Account ID - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: { accountId: '001xx000003ABCDEF' },
+					headers: { 'x-correlation-id': 'test-search-by-account' },
+					method: 'GET',
+					requestPath: '/api/v1/contacts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-search-by-account" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '003xx000004GHIJKL',
+						FirstName: 'John',
+						LastName: 'Doe',
+						Name: 'John Doe',
+						Email: 'john.doe@example.com',
+						AccountId: '001xx000003ABCDEF',
+						CreatedDate: '2024-03-10T09:00:00.000Z',
+						LastModifiedDate: '2024-06-25T16:30:00.000Z'
+					}, {
+						Id: '003xx000004MNOPQR',
+						FirstName: 'Jane',
+						LastName: 'Smith',
+						Name: 'Jane Smith',
+						Email: 'jane.smith@example.com',
+						AccountId: '001xx000003ABCDEF',
+						CreatedDate: '2024-04-15T11:00:00.000Z',
+						LastModifiedDate: '2024-06-28T10:15:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-contacts-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[sizeOf(payload)]" is="#[MunitTools::equalTo(2)]" message="Should return 2 contacts" />
+			<munit-tools:assert-that expression="#[payload[0].accountId]" is="#[MunitTools::equalTo('001xx000003ABCDEF')]" message="Account ID should match" />
+			<munit-tools:assert-that expression="#[payload[1].accountId]" is="#[MunitTools::equalTo('001xx000003ABCDEF')]" message="Account ID should match" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH CONTACTS - VALIDATION ERROR             -->
+	<!-- ============================================== -->
+	<munit:test name="search-contacts-validation-error-test" doc:name="Search Contacts - Validation Error" expectedErrorType="APP:VALIDATION">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event - No Parameters">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-contact-validation' },
+					method: 'GET',
+					requestPath: '/api/v1/contacts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-contact-validation" />
+				</munit:variables>
+			</munit:set-event>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-contacts-flow" />
+		</munit:execution>
+	</munit:test>
+
+</mule>

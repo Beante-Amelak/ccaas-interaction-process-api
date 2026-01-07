@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+	<!-- ============================================== -->
+	<!-- LOG INTERACTION FLOW                           -->
+	<!-- Logs interaction history to Salesforce Task    -->
+	<!-- ============================================== -->
+
+	<flow name="log-interaction-flow" doc:name="Log Interaction Flow">
+		<!-- Store original request -->
+		<ee:transform doc:name="Store Request and Generate Idempotency Key">
+			<ee:variables>
+				<ee:set-variable variableName="interactionRequest"><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-variable>
+				<ee:set-variable variableName="idempotencyKey"><![CDATA[%dw 2.0
+import dw::Crypto
+output application/java
+---
+// Generate idempotency key based on request content and correlation ID
+Crypto::hashWith(
+	(vars.correlationId default "") ++ 
+	(payload.'type' default "") ++ 
+	(payload.channel default "") ++ 
+	(payload.accountId default "") ++ 
+	(payload.contactId default "") ++
+	(payload.startTime default ""),
+	"SHA-256"
+)
+]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcOperation"><![CDATA["Create"]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcObject"><![CDATA["Task"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Idempotency Check -->
+		<idempotent-message-validator doc:name="Idempotency Check" 
+			idExpression="#[vars.idempotencyKey]" 
+			objectStore="Idempotency_Object_Store" />
+
+		<!-- Validate required fields -->
+		<choice doc:name="Validate Required Fields">
+			<when expression="#[vars.interactionRequest.'type' == null or isEmpty(vars.interactionRequest.'type')]">
+				<raise-error doc:name="Raise Validation Error - Type" type="APP:VALIDATION" description="Interaction type is required" />
+			</when>
+			<when expression="#[vars.interactionRequest.channel == null or isEmpty(vars.interactionRequest.channel)]">
+				<raise-error doc:name="Raise Validation Error - Channel" type="APP:VALIDATION" description="Interaction channel is required" />
+			</when>
+		</choice>
+
+		<!-- Log Salesforce Operation -->
+		<flow-ref doc:name="Log Salesforce Operation" name="log-salesforce-operation-subflow" />
+
+		<!-- Prepare Task record for Salesforce -->
+		<!-- Interactions are logged as Tasks in Salesforce -->
+		<ee:transform doc:name="Prepare Task Record">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+
+var interactionType = vars.interactionRequest.'type'
+var channel = vars.interactionRequest.channel
+var direction = vars.interactionRequest.direction default "Inbound"
+---
+[{
+	Subject: (vars.interactionRequest.subject default (interactionType ++ " - " ++ channel ++ " - " ++ direction)),
+	(Description: vars.interactionRequest.description) if (vars.interactionRequest.description != null),
+	Status: "Completed",
+	Priority: "Normal",
+	TaskSubtype: "Call",
+	Type: interactionType,
+	(WhatId: vars.interactionRequest.caseId) if (vars.interactionRequest.caseId != null),
+	(WhoId: vars.interactionRequest.contactId) if (vars.interactionRequest.contactId != null),
+	(OwnerId: vars.interactionRequest.agentId) if (vars.interactionRequest.agentId != null),
+	(ActivityDate: (vars.interactionRequest.startTime as Date) as String {format: "yyyy-MM-dd"}) if (vars.interactionRequest.startTime != null),
+	// Store additional metadata in Description if not provided
+	(Description: "Channel: " ++ channel ++ "\nDirection: " ++ direction ++ 
+		(if (vars.interactionRequest.duration != null) "\nDuration: " ++ vars.interactionRequest.duration ++ " seconds" else "")
+	) if (vars.interactionRequest.description == null)
+}]
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Create Task in Salesforce -->
+		<salesforce:create doc:name="Create Task" config-ref="Salesforce_Config" type="Task">
+			<salesforce:records><![CDATA[#[payload]]]></salesforce:records>
+		</salesforce:create>
+
+		<!-- Extract created Task ID and prepare response -->
+		<ee:transform doc:name="Prepare Response">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	interactionId: payload[0].id,
+	status: "Accepted"
+}
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="httpStatus"><![CDATA[202]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+</mule>

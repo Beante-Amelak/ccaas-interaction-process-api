@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:secure-properties="http://www.mulesoft.org/schema/mule/secure-properties"
+	xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+	xmlns:tls="http://www.mulesoft.org/schema/mule/tls"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+		http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+		http://www.mulesoft.org/schema/mule/secure-properties http://www.mulesoft.org/schema/mule/secure-properties/current/mule-secure-properties.xsd
+		http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+		http://www.mulesoft.org/schema/mule/tls http://www.mulesoft.org/schema/mule/tls/current/mule-tls.xsd">
+
+	<!-- ============================================== -->
+	<!-- GLOBAL PROPERTIES                              -->
+	<!-- ============================================== -->
+	<global-property doc:name="Environment" name="mule.env" value="dev" />
+	<global-property doc:name="Secure Key" name="secure.key" value="${secure.key}" />
+
+	<!-- ============================================== -->
+	<!-- CONFIGURATION PROPERTIES                       -->
+	<!-- ============================================== -->
+	<!-- Common application properties -->
+	<configuration-properties doc:name="Application Properties" file="properties/application.yaml" />
+	
+	<!-- Environment-specific properties -->
+	<configuration-properties doc:name="Environment Properties" file="properties/application-${mule.env}.yaml" />
+	
+	<!-- Secure properties with AES encryption -->
+	<secure-properties:config name="Secure_Properties_Config" doc:name="Secure Properties Config" 
+		file="properties/secure.yaml" 
+		key="${secure.key}">
+		<secure-properties:encrypt algorithm="AES" mode="CBC" />
+	</secure-properties:config>
+
+	<!-- ============================================== -->
+	<!-- API MANAGER AUTODISCOVERY                      -->
+	<!-- ============================================== -->
+	<api-gateway:autodiscovery doc:name="API Autodiscovery" 
+		apiId="${api.id}" 
+		flowRef="crm-system-api-main" 
+		ignoreBasePath="true" />
+
+	<!-- ============================================== -->
+	<!-- HTTP LISTENER CONFIGURATION                    -->
+	<!-- ============================================== -->
+	<http:listener-config name="HTTP_Listener_Config" doc:name="HTTP Listener Config" basePath="${http.basePath}">
+		<http:listener-connection host="${http.host}" port="${http.port}" />
+	</http:listener-config>
+
+	<!-- ============================================== -->
+	<!-- APIKIT CONFIGURATION                           -->
+	<!-- ============================================== -->
+	<apikit:config name="crm-system-api-config" doc:name="APIKit Config" 
+		api="api/crm-system-api.raml" 
+		outboundHeadersMapName="outboundHeaders" 
+		httpStatusVarName="httpStatus" />
+
+	<!-- ============================================== -->
+	<!-- SALESFORCE CONNECTOR CONFIGURATION             -->
+	<!-- OAuth Username-Password Authentication         -->
+	<!-- ============================================== -->
+	<salesforce:sfdc-config name="Salesforce_Config" doc:name="Salesforce Config">
+		<salesforce:oauth-user-pass-connection 
+			consumerKey="${secure::salesforce.consumerKey}" 
+			consumerSecret="${secure::salesforce.consumerSecret}" 
+			username="${secure::salesforce.username}" 
+			password="${secure::salesforce.password}" 
+			securityToken="${secure::salesforce.securityToken}" 
+			tokenEndpoint="${salesforce.tokenEndpoint}">
+			<reconnection>
+				<reconnect frequency="${salesforce.reconnect.frequency}" count="${salesforce.reconnect.count}" />
+			</reconnection>
+		</salesforce:oauth-user-pass-connection>
+	</salesforce:sfdc-config>
+
+	<!-- ============================================== -->
+	<!-- OBJECT STORE CONFIGURATION                     -->
+	<!-- For Idempotency and Caching                    -->
+	<!-- ============================================== -->
+	<os:object-store name="Idempotency_Object_Store" doc:name="Idempotency Object Store"
+		persistent="true"
+		entryTtl="${objectstore.idempotency.entryTtl}"
+		entryTtlUnit="HOURS"
+		maxEntries="${objectstore.idempotency.maxEntries}"
+		expirationInterval="${objectstore.idempotency.expirationInterval}"
+		expirationIntervalUnit="HOURS" />
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER REFERENCE                 -->
+	<!-- ============================================== -->
+	<!-- Error handler defined in global-error-handler.xml -->
+
+</mule>

@@ -1,0 +1,19 @@
+# CRM System API - Secure Properties
+# All values must be encrypted using the Secure Properties Tool
+# Example: java -cp secure-properties-tool.jar com.mulesoft.tools.SecurePropertiesTool string encrypt AES CBC <key> <value>
+
+salesforce:
+  consumerKey: "![encrypted_consumer_key]"
+  consumerSecret: "![encrypted_consumer_secret]"
+  username: "![encrypted_username]"
+  password: "![encrypted_password]"
+  securityToken: "![encrypted_security_token]"
+  keystorePath: "salesforce-keystore.jks"
+  keystorePassword: "![encrypted_keystore_password]"
+
+tls:
+  keystore:
+    path: "server-keystore.jks"
+    password: "![encrypted_keystore_password]"
+  key:
+    password: "![encrypted_key_password]"

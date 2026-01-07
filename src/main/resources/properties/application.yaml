@@ -1,0 +1,34 @@
+# CRM System API - Common Configuration
+# Environment-agnostic settings
+
+api:
+  name: "crm-system-api"
+  version: "v1"
+  basePath: "/api/v1"
+
+http:
+  port: "8081"
+  host: "0.0.0.0"
+  basePath: "/api/v1"
+  responseTimeout: "30000"
+
+salesforce:
+  apiVersion: "59.0"
+  queryBatchSize: "200"
+  connectionTimeout: "30000"
+  readTimeout: "60000"
+  reconnect:
+    frequency: "3000"
+    count: "5"
+
+objectstore:
+  idempotency:
+    entryTtl: "24"
+    entryTtlUnit: "HOURS"
+    maxEntries: "10000"
+    expirationInterval: "1"
+    expirationIntervalUnit: "HOURS"
+
+logging:
+  level: "INFO"
+  maskFields: "email,phone,mobilePhone"

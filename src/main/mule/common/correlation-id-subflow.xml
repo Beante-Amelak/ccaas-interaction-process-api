@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ============================================== -->
+	<!-- CORRELATION ID SUBFLOW                         -->
+	<!-- Generates or propagates correlation ID         -->
+	<!-- ============================================== -->
+
+	<sub-flow name="set-correlation-id-subflow" doc:name="Set Correlation ID Subflow">
+		<ee:transform doc:name="Set Correlation ID">
+			<ee:variables>
+				<ee:set-variable variableName="correlationId"><![CDATA[%dw 2.0
+output application/java
+---
+// Check for correlation ID in headers (various common header names)
+attributes.headers.'x-correlation-id'
+default attributes.headers.'x-request-id'
+default attributes.headers.'correlation-id'
+default attributes.headers.'request-id'
+default attributes.headers.'x-transaction-id'
+default uuid()
+]]></ee:set-variable>
+				<ee:set-variable variableName="requestTimestamp"><![CDATA[%dw 2.0
+output application/java
+---
+now()
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		
+		<!-- Add correlation ID to outbound headers -->
+		<ee:transform doc:name="Set Outbound Headers">
+			<ee:variables>
+				<ee:set-variable variableName="outboundHeaders"><![CDATA[%dw 2.0
+output application/java
+---
+(vars.outboundHeaders default {}) ++ {
+	"x-correlation-id": vars.correlationId
+}
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- ============================================== -->
+	<!-- PROPAGATE CORRELATION ID SUBFLOW               -->
+	<!-- For downstream service calls                   -->
+	<!-- ============================================== -->
+	<sub-flow name="get-correlation-headers-subflow" doc:name="Get Correlation Headers Subflow">
+		<ee:transform doc:name="Build Correlation Headers">
+			<ee:variables>
+				<ee:set-variable variableName="correlationHeaders"><![CDATA[%dw 2.0
+output application/java
+---
+{
+	"x-correlation-id": vars.correlationId,
+	"x-request-timestamp": vars.requestTimestamp as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"}
+}
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+
+</mule>

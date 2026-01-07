@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ============================================== -->
+	<!-- RESPONSE MAPPER SUBFLOWS                       -->
+	<!-- Normalize Salesforce responses to API format   -->
+	<!-- ============================================== -->
+
+	<!-- Account Response Mapper -->
+	<sub-flow name="map-account-response-subflow" doc:name="Map Account Response Subflow">
+		<ee:transform doc:name="Map Account to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	accountId: payload.Id,
+	name: payload.Name,
+	status: payload.Status__c default payload.AccountStatus__c default "Active",
+	phone: payload.Phone,
+	email: payload.Email__c default payload.PersonEmail,
+	industry: payload.Industry,
+	(billingAddress: {
+		street: payload.BillingStreet,
+		city: payload.BillingCity,
+		state: payload.BillingState,
+		postalCode: payload.BillingPostalCode,
+		country: payload.BillingCountry
+	}) if (payload.BillingStreet != null or payload.BillingCity != null),
+	createdDate: payload.CreatedDate,
+	lastModifiedDate: payload.LastModifiedDate
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Account List Response Mapper -->
+	<sub-flow name="map-accounts-list-response-subflow" doc:name="Map Accounts List Response Subflow">
+		<ee:transform doc:name="Map Accounts List to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload map (account) -> {
+	accountId: account.Id,
+	name: account.Name,
+	status: account.Status__c default account.AccountStatus__c default "Active",
+	phone: account.Phone,
+	email: account.Email__c default account.PersonEmail,
+	industry: account.Industry,
+	(billingAddress: {
+		street: account.BillingStreet,
+		city: account.BillingCity,
+		state: account.BillingState,
+		postalCode: account.BillingPostalCode,
+		country: account.BillingCountry
+	}) if (account.BillingStreet != null or account.BillingCity != null),
+	createdDate: account.CreatedDate,
+	lastModifiedDate: account.LastModifiedDate
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Contact Response Mapper -->
+	<sub-flow name="map-contact-response-subflow" doc:name="Map Contact Response Subflow">
+		<ee:transform doc:name="Map Contact to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	contactId: payload.Id,
+	firstName: payload.FirstName,
+	lastName: payload.LastName,
+	fullName: payload.Name,
+	email: payload.Email,
+	phone: payload.Phone,
+	mobilePhone: payload.MobilePhone,
+	accountId: payload.AccountId,
+	title: payload.Title,
+	department: payload.Department,
+	(mailingAddress: {
+		street: payload.MailingStreet,
+		city: payload.MailingCity,
+		state: payload.MailingState,
+		postalCode: payload.MailingPostalCode,
+		country: payload.MailingCountry
+	}) if (payload.MailingStreet != null or payload.MailingCity != null),
+	createdDate: payload.CreatedDate,
+	lastModifiedDate: payload.LastModifiedDate
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Contact List Response Mapper -->
+	<sub-flow name="map-contacts-list-response-subflow" doc:name="Map Contacts List Response Subflow">
+		<ee:transform doc:name="Map Contacts List to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload map (contact) -> {
+	contactId: contact.Id,
+	firstName: contact.FirstName,
+	lastName: contact.LastName,
+	fullName: contact.Name,
+	email: contact.Email,
+	phone: contact.Phone,
+	mobilePhone: contact.MobilePhone,
+	accountId: contact.AccountId,
+	title: contact.Title,
+	department: contact.Department,
+	(mailingAddress: {
+		street: contact.MailingStreet,
+		city: contact.MailingCity,
+		state: contact.MailingState,
+		postalCode: contact.MailingPostalCode,
+		country: contact.MailingCountry
+	}) if (contact.MailingStreet != null or contact.MailingCity != null),
+	createdDate: contact.CreatedDate,
+	lastModifiedDate: contact.LastModifiedDate
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Case Response Mapper -->
+	<sub-flow name="map-case-response-subflow" doc:name="Map Case Response Subflow">
+		<ee:transform doc:name="Map Case to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	caseId: payload.Id,
+	caseNumber: payload.CaseNumber,
+	subject: payload.Subject,
+	description: payload.Description,
+	status: payload.Status,
+	priority: payload.Priority,
+	origin: payload.Origin,
+	accountId: payload.AccountId,
+	contactId: payload.ContactId,
+	createdDate: payload.CreatedDate,
+	lastModifiedDate: payload.LastModifiedDate
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+	<!-- Interaction Response Mapper -->
+	<sub-flow name="map-interaction-response-subflow" doc:name="Map Interaction Response Subflow">
+		<ee:transform doc:name="Map Interaction to API Format">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	interactionId: payload.Id,
+	status: "Accepted"
+}
+]]></ee:set-payload>
+			</ee:message>
+			<ee:variables>
+				<ee:set-variable variableName="httpStatus"><![CDATA[202]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+	</sub-flow>
+
+</mule>

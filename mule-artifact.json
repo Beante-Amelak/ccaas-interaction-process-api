@@ -1,0 +1,15 @@
+{
+  "minMuleVersion": "4.9.3",
+  "javaSpecificationVersions": ["17"],
+  "secureProperties": [
+    "sfdc.consumerKey",
+    "sfdc.consumerSecret",
+    "sfdc.username",
+    "sfdc.password",
+    "sfdc.securityToken",
+    "sfdc.keystorePassword",
+    "secure.key",
+    "tls.keystore.password",
+    "tls.key.password"
+  ]
+}

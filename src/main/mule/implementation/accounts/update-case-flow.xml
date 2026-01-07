@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+	<!-- ============================================== -->
+	<!-- UPDATE CASE FLOW                               -->
+	<!-- Updates an existing case in Salesforce         -->
+	<!-- ============================================== -->
+
+	<flow name="update-case-flow" doc:name="Update Case Flow">
+		<!-- Extract Case ID and store request -->
+		<ee:transform doc:name="Extract Case ID and Store Request">
+			<ee:variables>
+				<ee:set-variable variableName="caseId"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.uriParams.caseId
+]]></ee:set-variable>
+				<ee:set-variable variableName="updateRequest"><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-variable>
+				<ee:set-variable variableName="idempotencyKey"><![CDATA[%dw 2.0
+import dw::Crypto
+output application/java
+---
+// Generate idempotency key based on case ID, request content, and correlation ID
+Crypto::hashWith(
+	(vars.correlationId default "") ++ 
+	attributes.uriParams.caseId ++ 
+	write(payload, "application/json"),
+	"SHA-256"
+)
+]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcOperation"><![CDATA["Update"]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcObject"><![CDATA["Case"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Idempotency Check -->
+		<idempotent-message-validator doc:name="Idempotency Check" 
+			idExpression="#[vars.idempotencyKey]" 
+			objectStore="Idempotency_Object_Store" />
+
+		<!-- Validate at least one field to update -->
+		<choice doc:name="Validate Update Fields">
+			<when expression="#[vars.updateRequest.subject == null and vars.updateRequest.description == null and vars.updateRequest.status == null and vars.updateRequest.priority == null]">
+				<raise-error doc:name="Raise Validation Error" type="APP:VALIDATION" description="At least one field (subject, description, status, or priority) is required for update" />
+			</when>
+		</choice>
+
+		<!-- Log Salesforce Operation -->
+		<flow-ref doc:name="Log Salesforce Operation" name="log-salesforce-operation-subflow" />
+
+		<!-- First verify the case exists -->
+		<salesforce:query doc:name="Verify Case Exists" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[SELECT Id FROM Case WHERE Id = ':caseId']]></salesforce:salesforce-query>
+			<salesforce:parameters><![CDATA[#[{
+	"caseId": vars.caseId
+}]]]></salesforce:parameters>
+		</salesforce:query>
+
+		<!-- Materialize and check -->
+		<ee:transform doc:name="Materialize Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Check if case exists -->
+		<choice doc:name="Case Exists?">
+			<when expression="#[sizeOf(payload) == 0]">
+				<raise-error doc:name="Raise Not Found" type="APP:NOT_FOUND" description="#['Case not found with ID: ' ++ vars.caseId]" />
+			</when>
+		</choice>
+
+		<!-- Prepare Case update record -->
+		<ee:transform doc:name="Prepare Update Record">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	Id: vars.caseId,
+	(Subject: vars.updateRequest.subject) if (vars.updateRequest.subject != null),
+	(Description: vars.updateRequest.description) if (vars.updateRequest.description != null),
+	(Status: vars.updateRequest.status) if (vars.updateRequest.status != null),
+	(Priority: vars.updateRequest.priority) if (vars.updateRequest.priority != null)
+}]
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Update Case in Salesforce -->
+		<salesforce:update doc:name="Update Case" config-ref="Salesforce_Config" type="Case">
+			<salesforce:records><![CDATA[#[payload]]]></salesforce:records>
+		</salesforce:update>
+
+		<!-- Query the updated case to get full details -->
+		<salesforce:query doc:name="Query Updated Case" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[SELECT 
+	Id, 
+	CaseNumber, 
+	Subject, 
+	Description, 
+	Status, 
+	Priority, 
+	Origin, 
+	AccountId, 
+	ContactId,
+	CreatedDate,
+	LastModifiedDate
+FROM Case 
+WHERE Id = ':caseId']]></salesforce:salesforce-query>
+			<salesforce:parameters><![CDATA[#[{
+	"caseId": vars.caseId
+}]]]></salesforce:parameters>
+		</salesforce:query>
+
+		<!-- Get first result -->
+		<ee:transform doc:name="Get First Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload[0]
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Map to API response format -->
+		<flow-ref doc:name="Map Case Response" name="map-case-response-subflow" />
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+</mule>

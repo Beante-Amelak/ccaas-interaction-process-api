@@ -1,0 +1,366 @@
+#%RAML 1.0
+title: CRM System API
+version: v1
+baseUri: /api/v1
+mediaType: application/json
+protocols: [ HTTPS ]
+
+securitySchemes:
+  oauth2:
+    type: OAuth 2.0
+    describedBy:
+      headers:
+        Authorization:
+          description: Bearer token
+      responses:
+        401:
+          description: Unauthorized
+        403:
+          description: Forbidden
+    settings:
+      authorizationUri: https://auth.example.com/oauth/authorize
+      accessTokenUri: https://auth.example.com/oauth/token
+      authorizationGrants: [ client_credentials ]
+
+securedBy: [ oauth2 ]
+
+types:
+  Account:
+    type: object
+    properties:
+      accountId: string
+      name: string
+      status?: string
+      phone?: string
+      email?: string
+      industry?: string
+      billingAddress?: Address
+      createdDate?: datetime
+      lastModifiedDate?: datetime
+
+  Contact:
+    type: object
+    properties:
+      contactId: string
+      firstName?: string
+      lastName?: string
+      fullName?: string
+      email?: string
+      phone?: string
+      mobilePhone?: string
+      accountId?: string
+      title?: string
+      department?: string
+      mailingAddress?: Address
+      createdDate?: datetime
+      lastModifiedDate?: datetime
+
+  Case:
+    type: object
+    properties:
+      caseId: string
+      caseNumber?: string
+      subject?: string
+      description?: string
+      status?: string
+      priority?: string
+      origin?: string
+      accountId?: string
+      contactId?: string
+      createdDate?: datetime
+      lastModifiedDate?: datetime
+
+  Interaction:
+    type: object
+    properties:
+      interactionId?: string
+      type: string
+      channel: string
+      direction?: string
+      subject?: string
+      description?: string
+      accountId?: string
+      contactId?: string
+      caseId?: string
+      agentId?: string
+      startTime?: datetime
+      endTime?: datetime
+      duration?: integer
+      status?: string
+
+  Address:
+    type: object
+    properties:
+      street?: string
+      city?: string
+      state?: string
+      postalCode?: string
+      country?: string
+
+  ErrorResponse:
+    type: object
+    properties:
+      timestamp: datetime
+      correlationId: string
+      errorCode: string
+      message: string
+      details?: object
+
+  CreateCaseRequest:
+    type: object
+    properties:
+      subject: string
+      description?: string
+      priority?: string
+      origin?: string
+      accountId?: string
+      contactId?: string
+
+  UpdateCaseRequest:
+    type: object
+    properties:
+      subject?: string
+      description?: string
+      status?: string
+      priority?: string
+
+  LogInteractionRequest:
+    type: object
+    properties:
+      type: string
+      channel: string
+      direction?: string
+      subject?: string
+      description?: string
+      accountId?: string
+      contactId?: string
+      caseId?: string
+      agentId?: string
+      startTime?: datetime
+      endTime?: datetime
+      duration?: integer
+
+/accounts:
+  get:
+    description: Search customer accounts by phone or email
+    queryParameters:
+      phone?:
+        type: string
+        description: Phone number to search
+        example: "+1-555-1234"
+      email?:
+        type: string
+        description: Email address to search
+        example: "john.doe@example.com"
+      limit?:
+        type: integer
+        description: Maximum number of results
+        default: 10
+        maximum: 100
+    responses:
+      200:
+        body:
+          application/json:
+            type: Account[]
+            example:
+              - accountId: "001xx000003ABCDEF"
+                name: "Acme Corporation"
+                status: "Active"
+                phone: "+1-555-1234"
+                email: "contact@acme.com"
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/accounts/{accountId}:
+  uriParameters:
+    accountId:
+      type: string
+      description: Salesforce Account ID
+      example: "001xx000003ABCDEF"
+  get:
+    description: Retrieve account details by ID
+    responses:
+      200:
+        body:
+          application/json:
+            type: Account
+            example:
+              accountId: "001xx000003ABCDEF"
+              name: "Acme Corporation"
+              status: "Active"
+              phone: "+1-555-1234"
+              email: "contact@acme.com"
+              industry: "Technology"
+      404:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/contacts:
+  get:
+    description: Search contacts by phone or email
+    queryParameters:
+      phone?:
+        type: string
+        description: Phone number to search
+      email?:
+        type: string
+        description: Email address to search
+      accountId?:
+        type: string
+        description: Filter by Account ID
+      limit?:
+        type: integer
+        default: 10
+        maximum: 100
+    responses:
+      200:
+        body:
+          application/json:
+            type: Contact[]
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/contacts/{contactId}:
+  uriParameters:
+    contactId:
+      type: string
+      description: Salesforce Contact ID
+      example: "003xx000004GHIJKL"
+  get:
+    description: Retrieve contact details by ID
+    responses:
+      200:
+        body:
+          application/json:
+            type: Contact
+            example:
+              contactId: "003xx000004GHIJKL"
+              firstName: "John"
+              lastName: "Doe"
+              fullName: "John Doe"
+              email: "john.doe@example.com"
+              phone: "+1-555-1234"
+              accountId: "001xx000003ABCDEF"
+      404:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/cases:
+  post:
+    description: Create a new customer case
+    body:
+      application/json:
+        type: CreateCaseRequest
+        example:
+          subject: "Product Inquiry"
+          description: "Customer needs information about product features"
+          priority: "Medium"
+          origin: "Phone"
+          accountId: "001xx000003ABCDEF"
+          contactId: "003xx000004GHIJKL"
+    responses:
+      201:
+        body:
+          application/json:
+            type: Case
+            example:
+              caseId: "500xx000001MNOPQR"
+              caseNumber: "00001234"
+              subject: "Product Inquiry"
+              status: "New"
+              priority: "Medium"
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/cases/{caseId}:
+  uriParameters:
+    caseId:
+      type: string
+      description: Salesforce Case ID
+      example: "500xx000001MNOPQR"
+  patch:
+    description: Update an existing case
+    body:
+      application/json:
+        type: UpdateCaseRequest
+        example:
+          status: "Working"
+          priority: "High"
+    responses:
+      200:
+        body:
+          application/json:
+            type: Case
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      404:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/interactions:
+  post:
+    description: Log interaction history to Salesforce
+    body:
+      application/json:
+        type: LogInteractionRequest
+        example:
+          type: "Call"
+          channel: "Phone"
+          direction: "Inbound"
+          subject: "Customer Support Call"
+          description: "Customer called regarding billing inquiry"
+          accountId: "001xx000003ABCDEF"
+          contactId: "003xx000004GHIJKL"
+          agentId: "005xx000001STUVWX"
+          duration: 300
+    responses:
+      202:
+        description: Interaction accepted for processing
+        body:
+          application/json:
+            example:
+              interactionId: "a0Bxx000001YZABCD"
+              status: "Accepted"
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse

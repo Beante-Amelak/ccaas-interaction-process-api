@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="cases-test.xml" />
+
+	<!-- ============================================== -->
+	<!-- CREATE CASE - SUCCESS                          -->
+	<!-- ============================================== -->
+	<munit:test name="create-case-success-test" doc:name="Create Case - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value='#[{
+					"subject": "Product Inquiry",
+					"description": "Customer needs information about product features",
+					"priority": "Medium",
+					"origin": "Phone",
+					"accountId": "001xx000003ABCDEF",
+					"contactId": "003xx000004GHIJKL"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-create-case-123' },
+					method: 'POST',
+					requestPath: '/api/v1/cases'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-create-case-123" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+
+			<!-- Mock Salesforce Create -->
+			<munit-tools:mock-when processor="salesforce:create">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{ id: '500xx000001MNOPQR', success: true }]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<!-- Mock Salesforce Query for created case -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '500xx000001MNOPQR',
+						CaseNumber: '00001234',
+						Subject: 'Product Inquiry',
+						Description: 'Customer needs information about product features',
+						Status: 'New',
+						Priority: 'Medium',
+						Origin: 'Phone',
+						AccountId: '001xx000003ABCDEF',
+						ContactId: '003xx000004GHIJKL',
+						CreatedDate: '2024-06-30T10:00:00.000Z',
+						LastModifiedDate: '2024-06-30T10:00:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="create-case-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.caseId]" is="#[MunitTools::equalTo('500xx000001MNOPQR')]" message="Case ID should match" />
+			<munit-tools:assert-that expression="#[payload.caseNumber]" is="#[MunitTools::equalTo('00001234')]" message="Case number should match" />
+			<munit-tools:assert-that expression="#[payload.subject]" is="#[MunitTools::equalTo('Product Inquiry')]" message="Subject should match" />
+			<munit-tools:assert-that expression="#[payload.status]" is="#[MunitTools::equalTo('New')]" message="Status should be New" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(201)]" message="HTTP status should be 201" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- CREATE CASE - VALIDATION ERROR                 -->
+	<!-- ============================================== -->
+	<munit:test name="create-case-validation-error-test" doc:name="Create Case - Validation Error" expectedErrorType="APP:VALIDATION">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event - Missing Subject">
+				<munit:payload value='#[{
+					"description": "Missing subject field",
+					"priority": "Medium"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-case-validation' },
+					method: 'POST',
+					requestPath: '/api/v1/cases'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-case-validation" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="create-case-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- CREATE CASE - DUPLICATE REQUEST                -->
+	<!-- ============================================== -->
+	<munit:test name="create-case-duplicate-request-test" doc:name="Create Case - Duplicate Request" expectedErrorType="MULE:DUPLICATE_MESSAGE">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value='#[{
+					"subject": "Duplicate Request Test",
+					"priority": "High"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-duplicate-case' },
+					method: 'POST',
+					requestPath: '/api/v1/cases'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-duplicate-case" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator - Throw Duplicate Error -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return>
+					<munit-tools:error typeId="MULE:DUPLICATE_MESSAGE" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="create-case-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- UPDATE CASE - SUCCESS                          -->
+	<!-- ============================================== -->
+	<munit:test name="update-case-success-test" doc:name="Update Case - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value='#[{
+					"status": "Working",
+					"priority": "High"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { caseId: '500xx000001MNOPQR' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-update-case-123' },
+					method: 'PATCH',
+					requestPath: '/api/v1/cases/500xx000001MNOPQR'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-update-case-123" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+
+			<!-- Mock Salesforce Query for existence check and final query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '500xx000001MNOPQR',
+						CaseNumber: '00001234',
+						Subject: 'Product Inquiry',
+						Description: 'Customer needs information about product features',
+						Status: 'Working',
+						Priority: 'High',
+						Origin: 'Phone',
+						AccountId: '001xx000003ABCDEF',
+						ContactId: '003xx000004GHIJKL',
+						CreatedDate: '2024-06-30T10:00:00.000Z',
+						LastModifiedDate: '2024-06-30T12:30:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+
+			<!-- Mock Salesforce Update -->
+			<munit-tools:mock-when processor="salesforce:update">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{ id: '500xx000001MNOPQR', success: true }]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="update-case-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.caseId]" is="#[MunitTools::equalTo('500xx000001MNOPQR')]" message="Case ID should match" />
+			<munit-tools:assert-that expression="#[payload.status]" is="#[MunitTools::equalTo('Working')]" message="Status should be Working" />
+			<munit-tools:assert-that expression="#[payload.priority]" is="#[MunitTools::equalTo('High')]" message="Priority should be High" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- UPDATE CASE - NOT FOUND                        -->
+	<!-- ============================================== -->
+	<munit:test name="update-case-not-found-test" doc:name="Update Case - Not Found" expectedErrorType="APP:NOT_FOUND">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value='#[{
+					"status": "Closed"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { caseId: '500xx000001NOTFOUND' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-update-notfound' },
+					method: 'PATCH',
+					requestPath: '/api/v1/cases/500xx000001NOTFOUND'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-update-notfound" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+
+			<!-- Mock Salesforce Query - Empty Result -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="update-case-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- UPDATE CASE - VALIDATION ERROR                 -->
+	<!-- ============================================== -->
+	<munit:test name="update-case-validation-error-test" doc:name="Update Case - Validation Error" expectedErrorType="APP:VALIDATION">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event - Empty Update">
+				<munit:payload value='#[{}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { caseId: '500xx000001MNOPQR' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-update-validation' },
+					method: 'PATCH',
+					requestPath: '/api/v1/cases/500xx000001MNOPQR'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-update-validation" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return />
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="update-case-flow" />
+		</munit:execution>
+	</munit:test>
+
+</mule>

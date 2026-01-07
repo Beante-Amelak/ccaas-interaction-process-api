@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ============================================== -->
+	<!-- LOGGING SUBFLOWS                               -->
+	<!-- Centralized logging with PII masking           -->
+	<!-- ============================================== -->
+
+	<!-- Entry Logging Subflow -->
+	<sub-flow name="log-entry-subflow" doc:name="Log Entry Subflow">
+		<logger level="INFO" doc:name="Log Request Entry"
+			message="#['[' ++ vars.correlationId ++ '] REQUEST ENTRY | Method: ' ++ (attributes.method default 'N/A') ++ ' | Path: ' ++ (attributes.requestPath default 'N/A') ++ ' | Client IP: ' ++ (attributes.remoteAddress default 'N/A')]" />
+	</sub-flow>
+
+	<!-- Exit Logging Subflow -->
+	<sub-flow name="log-exit-subflow" doc:name="Log Exit Subflow">
+		<logger level="INFO" doc:name="Log Request Exit"
+			message="#['[' ++ vars.correlationId ++ '] REQUEST EXIT | Status: ' ++ (vars.httpStatus default 200) ++ ' | Path: ' ++ (attributes.requestPath default 'N/A')]" />
+	</sub-flow>
+
+	<!-- Debug Logging Subflow (for development only) -->
+	<sub-flow name="log-debug-subflow" doc:name="Log Debug Subflow">
+		<choice doc:name="Check Log Level">
+			<when expression="#[p('logging.logPayload') == 'true']">
+				<logger level="DEBUG" doc:name="Log Debug Info"
+					message="#['[' ++ vars.correlationId ++ '] DEBUG | ' ++ (vars.debugMessage default 'No message')]" />
+			</when>
+		</choice>
+	</sub-flow>
+
+	<!-- Salesforce Operation Logging -->
+	<sub-flow name="log-salesforce-operation-subflow" doc:name="Log Salesforce Operation Subflow">
+		<logger level="INFO" doc:name="Log Salesforce Operation"
+			message="#['[' ++ vars.correlationId ++ '] SALESFORCE | Operation: ' ++ (vars.sfdcOperation default 'N/A') ++ ' | Object: ' ++ (vars.sfdcObject default 'N/A')]" />
+	</sub-flow>
+
+	<!-- PII Masking Utility Subflow -->
+	<sub-flow name="mask-pii-subflow" doc:name="Mask PII Subflow">
+		<ee:transform doc:name="Mask Sensitive Fields">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+fun maskEmail(email) = 
+	if (email != null and (email contains "@"))
+		(email[0 to 2] default "") ++ "***@" ++ ((email splitBy "@")[1] default "***")
+	else
+		"***"
+
+fun maskPhone(phone) = 
+	if (phone != null and sizeOf(phone) > 4)
+		"***" ++ phone[-4 to -1]
+	else
+		"***"
+
+fun maskField(value, fieldName) =
+	if (lower(fieldName) contains "email") maskEmail(value)
+	else if (lower(fieldName) contains "phone") maskPhone(value)
+	else value
+---
+payload
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+	</sub-flow>
+
+</mule>

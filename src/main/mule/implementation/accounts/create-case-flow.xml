@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd
+		http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd">
+
+	<!-- ============================================== -->
+	<!-- CREATE CASE FLOW                               -->
+	<!-- Creates a new case in Salesforce               -->
+	<!-- ============================================== -->
+
+	<flow name="create-case-flow" doc:name="Create Case Flow">
+		<!-- Store original request -->
+		<ee:transform doc:name="Store Request and Generate Idempotency Key">
+			<ee:variables>
+				<ee:set-variable variableName="caseRequest"><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-variable>
+				<ee:set-variable variableName="idempotencyKey"><![CDATA[%dw 2.0
+import dw::Crypto
+output application/java
+---
+// Generate idempotency key based on request content and correlation ID
+Crypto::hashWith(
+	(vars.correlationId default "") ++ 
+	(payload.subject default "") ++ 
+	(payload.accountId default "") ++ 
+	(payload.contactId default ""),
+	"SHA-256"
+)
+]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcOperation"><![CDATA["Create"]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcObject"><![CDATA["Case"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Idempotency Check -->
+		<idempotent-message-validator doc:name="Idempotency Check" 
+			idExpression="#[vars.idempotencyKey]" 
+			objectStore="Idempotency_Object_Store" />
+
+		<!-- Validate required fields -->
+		<choice doc:name="Validate Required Fields">
+			<when expression="#[vars.caseRequest.subject == null or isEmpty(vars.caseRequest.subject)]">
+				<raise-error doc:name="Raise Validation Error" type="APP:VALIDATION" description="Subject is required for creating a case" />
+			</when>
+		</choice>
+
+		<!-- Log Salesforce Operation -->
+		<flow-ref doc:name="Log Salesforce Operation" name="log-salesforce-operation-subflow" />
+
+		<!-- Prepare Case record for Salesforce -->
+		<ee:transform doc:name="Prepare Case Record">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+[{
+	Subject: vars.caseRequest.subject,
+	(Description: vars.caseRequest.description) if (vars.caseRequest.description != null),
+	(Priority: vars.caseRequest.priority) if (vars.caseRequest.priority != null),
+	(Origin: vars.caseRequest.origin) if (vars.caseRequest.origin != null),
+	(AccountId: vars.caseRequest.accountId) if (vars.caseRequest.accountId != null),
+	(ContactId: vars.caseRequest.contactId) if (vars.caseRequest.contactId != null),
+	Status: "New"
+}]
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Create Case in Salesforce -->
+		<salesforce:create doc:name="Create Case" config-ref="Salesforce_Config" type="Case">
+			<salesforce:records><![CDATA[#[payload]]]></salesforce:records>
+		</salesforce:create>
+
+		<!-- Store created case ID -->
+		<ee:transform doc:name="Extract Case ID">
+			<ee:variables>
+				<ee:set-variable variableName="createdCaseId"><![CDATA[%dw 2.0
+output application/java
+---
+payload[0].id
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Query the created case to get full details -->
+		<salesforce:query doc:name="Query Created Case" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[SELECT 
+	Id, 
+	CaseNumber, 
+	Subject, 
+	Description, 
+	Status, 
+	Priority, 
+	Origin, 
+	AccountId, 
+	ContactId,
+	CreatedDate,
+	LastModifiedDate
+FROM Case 
+WHERE Id = ':caseId']]></salesforce:salesforce-query>
+			<salesforce:parameters><![CDATA[#[{
+	"caseId": vars.createdCaseId
+}]]]></salesforce:parameters>
+		</salesforce:query>
+
+		<!-- Get first result -->
+		<ee:transform doc:name="Get First Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload[0]
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Map to API response format -->
+		<flow-ref doc:name="Map Case Response" name="map-case-response-subflow" />
+
+		<!-- Set HTTP status to 201 Created -->
+		<ee:transform doc:name="Set Created Status">
+			<ee:variables>
+				<ee:set-variable variableName="httpStatus"><![CDATA[201]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+</mule>

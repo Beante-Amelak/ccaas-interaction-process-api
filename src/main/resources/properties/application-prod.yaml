@@ -1,0 +1,16 @@
+# CRM System API - Production Environment Configuration
+
+http:
+  port: "8081"
+  host: "0.0.0.0"
+
+salesforce:
+  tokenEndpoint: "https://login.salesforce.com/services/oauth2/token"
+  instanceUrl: "https://login.salesforce.com"
+
+api:
+  id: "${api.id}"
+
+logging:
+  level: "INFO"
+  logPayload: "false"

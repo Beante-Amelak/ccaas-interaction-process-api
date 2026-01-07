@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+		http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<!-- ============================================== -->
+	<!-- MAIN API FLOW                                  -->
+	<!-- Entry point for all API requests               -->
+	<!-- ============================================== -->
+	<flow name="crm-system-api-main" doc:name="CRM System API Main Flow">
+		<http:listener doc:name="HTTP Listener" config-ref="HTTP_Listener_Config" path="/*">
+			<http:response statusCode="#[vars.httpStatus default 200]">
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:response>
+			<http:error-response statusCode="#[vars.httpStatus default 500]">
+				<http:body><![CDATA[#[payload]]]></http:body>
+				<http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+			</http:error-response>
+		</http:listener>
+
+		<!-- Initialize Correlation ID -->
+		<flow-ref doc:name="Set Correlation ID" name="set-correlation-id-subflow" />
+
+		<!-- Log Entry -->
+		<flow-ref doc:name="Log Entry" name="log-entry-subflow" />
+
+		<!-- APIKit Router -->
+		<apikit:router doc:name="APIKit Router" config-ref="crm-system-api-config" />
+
+		<!-- Log Exit -->
+		<flow-ref doc:name="Log Exit" name="log-exit-subflow" />
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+	<!-- ============================================== -->
+	<!-- API CONSOLE FLOW                               -->
+	<!-- ============================================== -->
+
+	<!-- ============================================== -->
+	<!-- ACCOUNTS ENDPOINTS                             -->
+	<!-- ============================================== -->
+	<flow name="get:\accounts:crm-system-api-config" doc:name="GET /accounts">
+		<flow-ref doc:name="Search Accounts" name="search-accounts-flow" />
+	</flow>
+
+	<flow name="get:\accounts\(accountId):crm-system-api-config" doc:name="GET /accounts/{accountId}">
+		<flow-ref doc:name="Get Account" name="get-account-flow" />
+	</flow>
+
+	<!-- ============================================== -->
+	<!-- CONTACTS ENDPOINTS                             -->
+	<!-- ============================================== -->
+	<flow name="get:\contacts:crm-system-api-config" doc:name="GET /contacts">
+		<flow-ref doc:name="Search Contacts" name="search-contacts-flow" />
+	</flow>
+
+	<flow name="get:\contacts\(contactId):crm-system-api-config" doc:name="GET /contacts/{contactId}">
+		<flow-ref doc:name="Get Contact" name="get-contact-flow" />
+	</flow>
+
+	<!-- ============================================== -->
+	<!-- CASES ENDPOINTS                                -->
+	<!-- ============================================== -->
+	<flow name="post:\cases:application\json:crm-system-api-config" doc:name="POST /cases">
+		<flow-ref doc:name="Create Case" name="create-case-flow" />
+	</flow>
+
+	<flow name="patch:\cases\(caseId):application\json:crm-system-api-config" doc:name="PATCH /cases/{caseId}">
+		<flow-ref doc:name="Update Case" name="update-case-flow" />
+	</flow>
+
+	<!-- ============================================== -->
+	<!-- INTERACTIONS ENDPOINTS                         -->
+	<!-- ============================================== -->
+	<flow name="post:\interactions:application\json:crm-system-api-config" doc:name="POST /interactions">
+		<flow-ref doc:name="Log Interaction" name="log-interaction-flow" />
+	</flow>
+
+</mule>

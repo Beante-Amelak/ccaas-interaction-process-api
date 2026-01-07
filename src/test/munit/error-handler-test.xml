@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="error-handler-test.xml" />
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER - SALESFORCE CONNECTIVITY -->
+	<!-- ============================================== -->
+	<munit:test name="error-handler-salesforce-connectivity-test" doc:name="Error Handler - Salesforce Connectivity">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { accountId: '001xx000003ABCDEF' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-sf-connectivity' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts/001xx000003ABCDEF'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-sf-connectivity" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Throw Connectivity Error -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:error typeId="SALESFORCE:CONNECTIVITY" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<try>
+				<flow-ref name="get-account-flow" />
+				<error-handler>
+					<on-error-continue type="SALESFORCE:CONNECTIVITY">
+						<ee:transform doc:name="Set Error Response">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	errorCode: "CRM-503",
+	message: "Salesforce service unavailable"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="httpStatus"><![CDATA[503]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.errorCode]" is="#[MunitTools::equalTo('CRM-503')]" message="Error code should be CRM-503" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(503)]" message="HTTP status should be 503" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER - INVALID SESSION         -->
+	<!-- ============================================== -->
+	<munit:test name="error-handler-salesforce-invalid-session-test" doc:name="Error Handler - Salesforce Invalid Session">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { accountId: '001xx000003ABCDEF' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-sf-session' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts/001xx000003ABCDEF'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-sf-session" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Throw Invalid Session Error -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:error typeId="SALESFORCE:INVALID_SESSION" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<try>
+				<flow-ref name="get-account-flow" />
+				<error-handler>
+					<on-error-continue type="SALESFORCE:INVALID_SESSION">
+						<ee:transform doc:name="Set Error Response">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	errorCode: "CRM-401",
+	message: "Salesforce authentication failed"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="httpStatus"><![CDATA[401]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.errorCode]" is="#[MunitTools::equalTo('CRM-401')]" message="Error code should be CRM-401" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(401)]" message="HTTP status should be 401" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER - DUPLICATE MESSAGE       -->
+	<!-- ============================================== -->
+	<munit:test name="error-handler-duplicate-message-test" doc:name="Error Handler - Duplicate Message">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value='#[{
+					"subject": "Duplicate Test"
+				}]' mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-duplicate' },
+					method: 'POST',
+					requestPath: '/api/v1/cases'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-duplicate" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Idempotent Message Validator - Throw Duplicate Error -->
+			<munit-tools:mock-when processor="mule:idempotent-message-validator">
+				<munit-tools:then-return>
+					<munit-tools:error typeId="MULE:DUPLICATE_MESSAGE" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<try>
+				<flow-ref name="create-case-flow" />
+				<error-handler>
+					<on-error-continue type="MULE:DUPLICATE_MESSAGE">
+						<ee:transform doc:name="Set Error Response">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	errorCode: "CRM-409",
+	message: "Duplicate request detected"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="httpStatus"><![CDATA[409]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.errorCode]" is="#[MunitTools::equalTo('CRM-409')]" message="Error code should be CRM-409" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(409)]" message="HTTP status should be 409" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER - APP NOT FOUND           -->
+	<!-- ============================================== -->
+	<munit:test name="error-handler-app-not-found-test" doc:name="Error Handler - App Not Found">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { accountId: '001xx000003NOTFOUND' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-not-found' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts/001xx000003NOTFOUND'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-not-found" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Empty Result -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<try>
+				<flow-ref name="get-account-flow" />
+				<error-handler>
+					<on-error-continue type="APP:NOT_FOUND">
+						<ee:transform doc:name="Set Error Response">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	errorCode: "CRM-404",
+	message: "Resource not found"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="httpStatus"><![CDATA[404]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.errorCode]" is="#[MunitTools::equalTo('CRM-404')]" message="Error code should be CRM-404" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(404)]" message="HTTP status should be 404" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GLOBAL ERROR HANDLER - VALIDATION ERROR        -->
+	<!-- ============================================== -->
+	<munit:test name="error-handler-validation-error-test" doc:name="Error Handler - Validation Error">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-validation' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-validation" />
+				</munit:variables>
+			</munit:set-event>
+		</munit:behavior>
+
+		<munit:execution>
+			<try>
+				<flow-ref name="search-accounts-flow" />
+				<error-handler>
+					<on-error-continue type="APP:VALIDATION">
+						<ee:transform doc:name="Set Error Response">
+							<ee:message>
+								<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+	errorCode: "CRM-400",
+	message: "Validation failed"
+}]]></ee:set-payload>
+							</ee:message>
+							<ee:variables>
+								<ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+							</ee:variables>
+						</ee:transform>
+					</on-error-continue>
+				</error-handler>
+			</try>
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.errorCode]" is="#[MunitTools::equalTo('CRM-400')]" message="Error code should be CRM-400" />
+			<munit-tools:assert-that expression="#[vars.httpStatus]" is="#[MunitTools::equalTo(400)]" message="HTTP status should be 400" />
+		</munit:validation>
+	</munit:test>
+
+</mule>

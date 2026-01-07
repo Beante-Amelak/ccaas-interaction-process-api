@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+	xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns="http://www.mulesoft.org/schema/mule/core"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+	<munit:config name="accounts-test.xml" />
+
+	<!-- ============================================== -->
+	<!-- GET ACCOUNT BY ID - SUCCESS                    -->
+	<!-- ============================================== -->
+	<munit:test name="get-account-by-id-success-test" doc:name="Get Account By ID - Success">
+		<munit:behavior>
+			<!-- Set up test event -->
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { accountId: '001xx000003ABCDEF' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-correlation-123' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts/001xx000003ABCDEF'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-correlation-123" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '001xx000003ABCDEF',
+						Name: 'Acme Corporation',
+						Phone: '+1-555-1234',
+						Industry: 'Technology',
+						BillingStreet: '123 Main St',
+						BillingCity: 'San Francisco',
+						BillingState: 'CA',
+						BillingPostalCode: '94105',
+						BillingCountry: 'USA',
+						CreatedDate: '2024-01-15T10:30:00.000Z',
+						LastModifiedDate: '2024-06-20T14:45:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="get-account-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[payload.accountId]" is="#[MunitTools::equalTo('001xx000003ABCDEF')]" message="Account ID should match" />
+			<munit-tools:assert-that expression="#[payload.name]" is="#[MunitTools::equalTo('Acme Corporation')]" message="Account name should match" />
+			<munit-tools:assert-that expression="#[payload.phone]" is="#[MunitTools::equalTo('+1-555-1234')]" message="Phone should match" />
+			<munit-tools:assert-that expression="#[payload.billingAddress.city]" is="#[MunitTools::equalTo('San Francisco')]" message="Billing city should match" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- GET ACCOUNT BY ID - NOT FOUND                  -->
+	<!-- ============================================== -->
+	<munit:test name="get-account-by-id-not-found-test" doc:name="Get Account By ID - Not Found" expectedErrorType="APP:NOT_FOUND">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: { accountId: '001xx000003NOTFOUND' },
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-correlation-456' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts/001xx000003NOTFOUND'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-correlation-456" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Empty Result -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="get-account-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH ACCOUNTS - SUCCESS                      -->
+	<!-- ============================================== -->
+	<munit:test name="search-accounts-by-phone-success-test" doc:name="Search Accounts By Phone - Success">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: { phone: '555-1234', limit: '10' },
+					headers: { 'x-correlation-id': 'test-correlation-789' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-correlation-789" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[{
+						Id: '001xx000003ABCDEF',
+						Name: 'Acme Corporation',
+						Phone: '+1-555-1234',
+						Industry: 'Technology',
+						CreatedDate: '2024-01-15T10:30:00.000Z',
+						LastModifiedDate: '2024-06-20T14:45:00.000Z'
+					}, {
+						Id: '001xx000003GHIJKL',
+						Name: 'Beta Inc',
+						Phone: '+1-555-1234-ext',
+						Industry: 'Finance',
+						CreatedDate: '2024-02-20T08:15:00.000Z',
+						LastModifiedDate: '2024-06-18T11:30:00.000Z'
+					}]]" mediaType="application/java" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-accounts-flow" />
+		</munit:execution>
+
+		<munit:validation>
+			<munit-tools:assert-that expression="#[sizeOf(payload)]" is="#[MunitTools::equalTo(2)]" message="Should return 2 accounts" />
+			<munit-tools:assert-that expression="#[payload[0].accountId]" is="#[MunitTools::equalTo('001xx000003ABCDEF')]" message="First account ID should match" />
+		</munit:validation>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH ACCOUNTS - VALIDATION ERROR             -->
+	<!-- ============================================== -->
+	<munit:test name="search-accounts-validation-error-test" doc:name="Search Accounts - Validation Error" expectedErrorType="APP:VALIDATION">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event - No Parameters">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: {},
+					headers: { 'x-correlation-id': 'test-correlation-validation' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-correlation-validation" />
+				</munit:variables>
+			</munit:set-event>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-accounts-flow" />
+		</munit:execution>
+	</munit:test>
+
+	<!-- ============================================== -->
+	<!-- SEARCH ACCOUNTS - SALESFORCE ERROR             -->
+	<!-- ============================================== -->
+	<munit:test name="search-accounts-salesforce-error-test" doc:name="Search Accounts - Salesforce Error" expectedErrorType="SALESFORCE:CONNECTIVITY">
+		<munit:behavior>
+			<munit:set-event doc:name="Set Test Event">
+				<munit:payload value="#[{}]" mediaType="application/json" />
+				<munit:attributes value="#[{
+					uriParams: {},
+					queryParams: { phone: '555-1234' },
+					headers: { 'x-correlation-id': 'test-correlation-sf-error' },
+					method: 'GET',
+					requestPath: '/api/v1/accounts'
+				}]" />
+				<munit:variables>
+					<munit:variable key="correlationId" value="test-correlation-sf-error" />
+				</munit:variables>
+			</munit:set-event>
+
+			<!-- Mock Salesforce Query - Throw Error -->
+			<munit-tools:mock-when processor="salesforce:query">
+				<munit-tools:then-return>
+					<munit-tools:error typeId="SALESFORCE:CONNECTIVITY" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+
+		<munit:execution>
+			<flow-ref name="search-accounts-flow" />
+		</munit:execution>
+	</munit:test>
+
+</mule>

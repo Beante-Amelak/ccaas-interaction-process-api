@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+
+	<!-- ============================================== -->
+	<!-- GET CONTACT BY ID FLOW                         -->
+	<!-- Retrieves a single contact from Salesforce     -->
+	<!-- ============================================== -->
+
+	<flow name="get-contact-flow" doc:name="Get Contact Flow">
+		<!-- Extract Contact ID from URI parameters -->
+		<ee:transform doc:name="Extract Contact ID">
+			<ee:variables>
+				<ee:set-variable variableName="contactId"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.uriParams.contactId
+]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcOperation"><![CDATA["Query"]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcObject"><![CDATA["Contact"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Log Salesforce Operation -->
+		<flow-ref doc:name="Log Salesforce Operation" name="log-salesforce-operation-subflow" />
+
+		<!-- Query Salesforce for Contact -->
+		<salesforce:query doc:name="Query Contact" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[SELECT 
+	Id, 
+	FirstName, 
+	LastName, 
+	Name, 
+	Email, 
+	Phone, 
+	MobilePhone, 
+	AccountId, 
+	Title, 
+	Department,
+	MailingStreet,
+	MailingCity,
+	MailingState,
+	MailingPostalCode,
+	MailingCountry,
+	CreatedDate,
+	LastModifiedDate
+FROM Contact 
+WHERE Id = ':contactId']]></salesforce:salesforce-query>
+			<salesforce:parameters><![CDATA[#[{
+	"contactId": vars.contactId
+}]]]></salesforce:parameters>
+		</salesforce:query>
+
+		<!-- Materialize the stream and check if contact exists -->
+		<ee:transform doc:name="Materialize Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Check if contact was found -->
+		<choice doc:name="Contact Found?">
+			<when expression="#[sizeOf(payload) > 0]">
+				<!-- Get first (and only) result -->
+				<ee:transform doc:name="Get First Result">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload[0]
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				
+				<!-- Map to API response format -->
+				<flow-ref doc:name="Map Contact Response" name="map-contact-response-subflow" />
+			</when>
+			<otherwise>
+				<!-- Contact not found - raise error -->
+				<raise-error doc:name="Raise Not Found" type="APP:NOT_FOUND" description="#['Contact not found with ID: ' ++ vars.contactId]" />
+			</otherwise>
+		</choice>
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+</mule>

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+	xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+	xmlns:salesforce="http://www.mulesoft.org/schema/mule/salesforce"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/salesforce http://www.mulesoft.org/schema/mule/salesforce/current/mule-salesforce.xsd">
+
+	<!-- ============================================== -->
+	<!-- SEARCH ACCOUNTS FLOW                           -->
+	<!-- Searches accounts by phone or email            -->
+	<!-- ============================================== -->
+
+	<flow name="search-accounts-flow" doc:name="Search Accounts Flow">
+		<!-- Extract query parameters -->
+		<ee:transform doc:name="Extract Query Parameters">
+			<ee:variables>
+				<ee:set-variable variableName="searchPhone"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.queryParams.phone
+]]></ee:set-variable>
+				<ee:set-variable variableName="searchEmail"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.queryParams.email
+]]></ee:set-variable>
+				<ee:set-variable variableName="searchLimit"><![CDATA[%dw 2.0
+output application/java
+---
+(attributes.queryParams.limit as Number default 10) min 100
+]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcOperation"><![CDATA["Query"]]></ee:set-variable>
+				<ee:set-variable variableName="sfdcObject"><![CDATA["Account"]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Validate at least one search parameter -->
+		<choice doc:name="Validate Search Parameters">
+			<when expression="#[vars.searchPhone == null and vars.searchEmail == null]">
+				<raise-error doc:name="Raise Validation Error" type="APP:VALIDATION" description="At least one search parameter (phone or email) is required" />
+			</when>
+		</choice>
+
+		<!-- Build dynamic SOQL query -->
+		<ee:transform doc:name="Build SOQL Query">
+			<ee:variables>
+				<ee:set-variable variableName="soqlQuery"><![CDATA[%dw 2.0
+output application/java
+
+var baseQuery = "SELECT Id, Name, Phone, Industry, BillingStreet, BillingCity, BillingState, BillingPostalCode, BillingCountry, CreatedDate, LastModifiedDate FROM Account"
+
+var conditions = []
+	++ (if (vars.searchPhone != null) ["Phone LIKE '%" ++ vars.searchPhone ++ "%'"] else [])
+	++ (if (vars.searchEmail != null) ["PersonEmail LIKE '%" ++ vars.searchEmail ++ "%'"] else [])
+
+var whereClause = if (sizeOf(conditions) > 0) 
+	" WHERE " ++ (conditions joinBy " OR ")
+	else ""
+
+var limitClause = " LIMIT " ++ vars.searchLimit
+---
+baseQuery ++ whereClause ++ limitClause
+]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+
+		<!-- Log Salesforce Operation -->
+		<flow-ref doc:name="Log Salesforce Operation" name="log-salesforce-operation-subflow" />
+
+		<!-- Query Salesforce for Accounts -->
+		<salesforce:query doc:name="Search Accounts" config-ref="Salesforce_Config">
+			<salesforce:salesforce-query><![CDATA[#[vars.soqlQuery]]]></salesforce:salesforce-query>
+		</salesforce:query>
+
+		<!-- Materialize the stream -->
+		<ee:transform doc:name="Materialize Result">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<!-- Map to API response format -->
+		<flow-ref doc:name="Map Accounts List Response" name="map-accounts-list-response-subflow" />
+
+		<error-handler ref="global-error-handler" />
+	</flow>
+
+</mule>

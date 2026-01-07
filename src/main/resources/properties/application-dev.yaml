@@ -1,0 +1,16 @@
+# CRM System API - Development Environment Configuration
+
+http:
+  port: "8081"
+  host: "0.0.0.0"
+
+salesforce:
+  tokenEndpoint: "https://test.salesforce.com/services/oauth2/token"
+  instanceUrl: "https://test.salesforce.com"
+
+api:
+  id: "${api.id}"
+
+logging:
+  level: "DEBUG"
+  logPayload: "true"
